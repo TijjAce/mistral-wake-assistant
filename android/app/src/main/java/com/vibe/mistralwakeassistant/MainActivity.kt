@@ -19,8 +19,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -48,6 +48,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var wakeRecognizer: SpeechRecognizer? = null
     private var questionRecognizer: SpeechRecognizer? = null
     private var capturing = false
+    private var finalText = ""
+    private var interimText = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,7 +133,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (q.isEmpty()) return
         appendLog("Vous", q)
         history.put(JSONObject().put("role", "user").put("content", q))
-        setStatus("Mistral réfléchit…", ok = true)
+        setStatus("Mistral réfléchit…")
         val key = apiKeyInput.text.toString()
         if (key.isBlank()) {
             appendLog("Erreur", "Saisissez d'abord la clé API Mistral (champ en haut).")
@@ -152,13 +154,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun speechIntent(continuous: Boolean): Intent =
+    private fun speechIntent(): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (continuous) 0L else 1500L)
         }
 
     private fun startWakeListener() {
@@ -169,38 +170,37 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         wakeActive = true
         toggleWakeBtn.text = "Wake word ON"
         setStatus("Écoute du wake word « ${wakeWordInput.text} »…")
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onResults(results: Bundle) {
-                    val resultsList = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val wake = normalize(wakeWordInput.text.toString())
-                    if (wake.isNotEmpty() && resultsList?.any { normalize(it).contains(wake) } == true) {
-                        onWakeWordDetected()
-                    }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle) {
+                val resultsList = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val wake = normalize(wakeWordInput.text.toString())
+                if (wake.isNotEmpty() && resultsList?.any { normalize(it).contains(wake) } == true) {
+                    onWakeWordDetected()
+                } else if (wakeActive) {
+                    safeStart(recognizer)
                 }
-                override fun onError(error: Int) {
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        if (wakeActive) safeStart(this@apply)
-                    }
+            }
+            override fun onError(error: Int) {
+                if (wakeActive && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                    safeStart(recognizer)
                 }
-                override fun onEnd() {
-                    if (wakeActive) safeStart(this@apply)
-                }
-                override fun onReadyForSpeech(params: Bundle) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray) {}
-                override fun onPartialResults(partialResults: Bundle) {}
-                override fun onEvent(eventType: Int, params: Bundle) {}
-            })
-        }
+            }
+            override fun onPartialResults(partialResults: Bundle) {}
+            override fun onReadyForSpeech(params: Bundle) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle) {}
+        })
         wakeRecognizer = recognizer
         safeStart(recognizer)
     }
 
     private fun safeStart(recognizer: SpeechRecognizer) {
         try {
-            recognizer.startListening(speechIntent(continuous = true))
+            recognizer.startListening(speechIntent())
         } catch (_: Exception) {
         }
     }
@@ -226,47 +226,50 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun captureQuestion() {
         if (capturing || !SpeechRecognizer.isRecognitionAvailable(this)) return
         capturing = true
+        finalText = ""
+        interimText = ""
         listeningText.visibility = View.VISIBLE
         listeningText.text = "Parlez…"
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                private var finalText = ""
-                private var interim = ""
-                override fun onResults(results: Bundle) {
-                    val list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!list.isNullOrEmpty()) {
-                        finalText = list[0]
-                        listeningText.text = finalText
-                    }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(results: Bundle) {
+                val list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                if (!list.isNullOrEmpty()) {
+                    finalText = list[0]
+                    listeningText.text = finalText
                 }
-                override fun onPartialResults(partialResults: Bundle) {
-                    val list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    if (!list.isNullOrEmpty()) {
-                        interim = list[0]
-                        listeningText.text = interim
-                    }
+                finishCaptureAndAsk()
+            }
+            override fun onPartialResults(partialResults: Bundle) {
+                val list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                if (!list.isNullOrEmpty()) {
+                    interimText = list[0]
+                    listeningText.text = interimText
                 }
-                override fun onError(error: Int) {
-                    finishCapture()
-                }
-                override fun onEnd() {
-                    val text = (finalText.ifEmpty { interim }).trim()
-                    finishCapture()
-                    if (text.isNotEmpty()) ask(text)
-                }
-                override fun onReadyForSpeech(params: Bundle) {}
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray) {}
-                override fun onEvent(eventType: Int, params: Bundle) {}
-            })
-        }
+            }
+            override fun onError(error: Int) {
+                finishCaptureAndAsk()
+            }
+            override fun onReadyForSpeech(params: Bundle) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle) {}
+        })
         questionRecognizer = recognizer
         try {
-            recognizer.startListening(speechIntent(continuous = false))
+            recognizer.startListening(speechIntent())
         } catch (_: Exception) {
             finishCapture()
         }
+    }
+
+    private fun finishCaptureAndAsk() {
+        if (!capturing) return
+        val text = (if (finalText.isNotEmpty()) finalText else interimText).trim()
+        finishCapture()
+        if (text.isNotEmpty()) ask(text)
     }
 
     private fun stopQuestion() {
