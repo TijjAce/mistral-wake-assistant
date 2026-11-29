@@ -1,0 +1,114 @@
+# Mistral Wake Assistant
+
+Application desktop **Tauri v2** (backend **Rust** + frontend **TypeScript/Vite**) :
+un assistant vocal qui écoute un **wake word**, transcrit votre question et
+l'envoie à l'API **Mistral Small** (`mistral-small-latest`), puis lit la réponse à voix haute.
+
+```
+┌──────────────┐   wake word / bouton / texte   ┌──────────────┐   HTTPS    ┌─────────────────┐
+│  Frontend TS │ ─────────────────────────────▶ │  Backend     │ ─────────▶ │ api.mistral.ai  │
+│  (WebView)   │ ◀──────── invoke("mistral_chat")│  Rust/reqwest│ ◀───────── │  (Mistral Small)│
+└──────────────┘                                └──────────────┘            └─────────────────┘
+```
+
+## Prérequis
+
+- [Rust](https://rustup.rs) (stable) et Node.js ≥ 18
+- Dépendances système Tauri :
+  - **Linux (Debian/Ubuntu)** : `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev pkg-config build-essential`
+  - **macOS** : `xcode-select --install`
+  - **Windows** : WebView2 (installé par défaut sur Windows 11)
+
+## Configuration (obligatoire)
+
+La clé API n'est **jamais** écrite dans le code ni dans le dépôt. Exportez-la dans
+votre terminal avant chaque lancement :
+
+```bash
+export MISTRAL_API_KEY="votre-cle-ici"   # clé obtenue sur https://console.mistral.ai
+```
+
+## Lancer en développement
+
+```bash
+cd mistral-wake-assistant
+npm install
+npm run tauri dev
+```
+
+## Compiler un exécutable / installeur
+
+```bash
+npm run tauri build
+```
+
+Les artefacts sont dans `src-tauri/target/release/bundle/` (`.deb`, `.AppImage`,
+`.msi`/NSIS, `.dmg`, `.app` selon la plateforme).
+
+## Utilisation
+
+1. Lancez l'app avec `MISTRAL_API_KEY` définie (une bannière vous prévient sinon).
+2. Cliquez sur **« Activer le wake word »** (wake word par défaut : `hey mistral`,
+   modifiable dans le champ dédié), dites le wake word à voix haute, puis posez
+   votre question : elle est transcrite, envoyée à Mistral Small et lue à voix haute.
+3. Alternative : maintenez **🎤 « Maintenir pour parler »** ou écrivez dans le
+   champ en bas.
+
+## Wake word : deux mécanismes
+
+- **Par défaut (Windows/macOS)** : la Web Speech API de la WebView fait la
+  détection du wake word en continu et la transcription. Aucun service externe
+  supplémentaire requis.
+- **Linux / WebKitGTK** (où `SpeechRecognition` n'existe pas) : compilez avec la
+  feature `wake-word` qui fait la détection localement en Rust — micro via `cpal`
+  + wake word via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (`KeywordSpotter`) :
+
+  ```bash
+  sudo apt install libasound2-dev                 # requis par cpal
+  # téléchargez un modèle KWS sherpa-onnx (encoder/decoder/joiner/tokens.txt)
+  export SHERPA_KWS_MODEL_DIR="/chemin/vers/le/modele-kws"
+  npm run tauri dev -- --features wake-word
+  ```
+
+  Cliquez ensuite sur **« Wake word local (Rust) »** : le backend émet
+  l'événement `wake-word-detected` vers le frontend dès que le wake word est
+  entendu. Sans cette feature sous Linux, le champ texte fonctionne toujours.
+
+## Structure
+
+```
+mistral-wake-assistant/
+├── index.html                  # coquille de l'UI
+├── src/
+│   ├── main.ts                 # logique UI : wake word, dictée, TTS, chat
+│   ├── types.ts                # types SpeechRecognition (API non standard)
+│   └── style.css
+├── src-tauri/
+│   ├── tauri.conf.json         # config Tauri v2 (fenêtre, CSP, bundle)
+│   ├── capabilities/default.json
+│   ├── Cargo.toml
+│   └── src/
+│       ├── lib.rs              # commandes Tauri exposées au frontend
+│       ├── main.rs
+│       ├── mistral.rs          # client API Mistral (reqwest), clé via env
+│       ├── kws.rs              # feature `wake-word` : détecteur sherpa-onnx
+│       └── wake.rs             # feature `wake-word` : capture micro cpal + événements
+└── scripts/gen-icons.mjs       # régénère les icônes : node scripts/gen-icons.mjs
+```
+
+## Commandes exposées au frontend
+
+| Commande Rust | Rôle |
+| --- | --- |
+| `mistral_chat(messages, model?, temperature?, max_tokens?)` | POST `/v1/chat/completions` sur `api.mistral.ai`, renvoie le texte de la réponse |
+| `api_key_status()` | `true` si `MISTRAL_API_KEY` est définie |
+| `start_wake_word_listener(keywords)` (feature `wake-word`) | démarre la détection micro locale (cpal + sherpa-onnx), émet `wake-word-detected` |
+
+## Sécurité
+
+- La clé `MISTRAL_API_KEY` est lue uniquement via `std::env::var` au moment de
+  l'appel ; elle n'apparaît ni dans le code, ni dans les logs, ni dans le dépôt
+  (`.env` est ignoré par git).
+- CSP restrictif dans `tauri.conf.json` ; le frontend n'appelle jamais
+  directement `api.mistral.ai` (tout passe par le backend Rust).
+- En production, limitez la clé Mistral (quotas, IP, domaine) sur la console.

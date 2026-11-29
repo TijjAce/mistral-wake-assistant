@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mistral Wake Assistant</title>
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <h1>Mistral Wake Assistant</h1>
+        <span id="status" class="status" data-kind="idle">Prêt</span>
+      </header>
+
+      <div id="api-banner" class="banner" hidden>
+        ⚠️ <code>MISTRAL_API_KEY</code> n'est pas définie : exportez-la dans le terminal
+        avant de lancer l'app (voir README), puis redémarrez.
+      </div>
+      <div id="sr-banner" class="banner" hidden>
+        ℹ️ Reconnaissance vocale indisponible dans cette WebView (typique sous
+        Linux/WebKitGTK). Posez vos questions par écrit, ou compilez avec
+        <code>--features wake-word</code> (voir README).
+      </div>
+
+      <section class="controls">
+        <label>
+          Wake word
+          <input id="wake-word" type="text" value="hey mistral" />
+        </label>
+        <label>
+          Langue
+          <select id="lang">
+            <option value="fr-FR" selected>fr-FR</option>
+            <option value="en-US">en-US</option>
+            <option value="es-ES">es-ES</option>
+            <option value="de-DE">de-DE</option>
+          </select>
+        </label>
+        <label>
+          Modèle
+          <input id="model" type="text" list="models" value="mistral-small-latest" />
+          <datalist id="models">
+            <option value="mistral-small-latest"></option>
+            <option value="mistral-small-2501"></option>
+          </datalist>
+        </label>
+        <button id="toggle-wake" type="button">Activer le wake word</button>
+        <button id="rust-wake" type="button">Wake word local (Rust)</button>
+        <button id="talk" type="button" class="talk">🎤 Maintenir pour parler</button>
+      </section>
+
+      <div id="listening" class="listening" hidden></div>
+
+      <section id="log" class="log" aria-live="polite"></section>
+
+      <form id="text-form" class="composer">
+        <input
+          id="text-input"
+          type="text"
+          placeholder="Posez une question par écrit…"
+          autocomplete="off"
+        />
+        <button type="submit">Envoyer</button>
+      </form>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
