@@ -74,10 +74,32 @@ Les artefacts sont dans `src-tauri/target/release/bundle/` (`.deb`, `.AppImage`,
   l'événement `wake-word-detected` vers le frontend dès que le wake word est
   entendu. Sans cette feature sous Linux, le champ texte fonctionne toujours.
 
+## Version Android (APK)
+
+Le dossier `android/` contient l'application Android (Kotlin) : même principe
+(champ clé API, wake word via `SpeechRecognizer`, push-to-talk, TTS, appels
+Mistral Small en **HTTPS uniquement** — `usesCleartextTraffic="false"` +
+`network_security_config` interdisent le clair sur le réseau).
+
+Compiler l'APK :
+
+```bash
+# avec Android Studio : ouvrir le dossier android/ → Build → Build APK
+# ou en ligne de commande (JDK 17 + SDK Android installés) :
+cd android
+./gradlew assembleDebug     # APK de test (signé debug)
+./gradlew assembleRelease   # APK de release (créer d'abord une keystore, voir doc Android)
+```
+
+L'APK est produit dans `android/app/build/outputs/apk/`. La clé API se saisit
+dans l'app au lancement (mémoire seule, jamais écrite sur disque).
+
 ## Structure
 
 ```
 mistral-wake-assistant/
+├── android/                    # app Android (Kotlin) → APK
+│   └── app/src/main/java/.../MainActivity.kt, MistralClient.kt
 ├── index.html                  # coquille de l'UI
 ├── src/
 │   ├── main.ts                 # logique UI : wake word, dictée, TTS, chat
