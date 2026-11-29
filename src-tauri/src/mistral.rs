@@ -3,6 +3,29 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_MODEL: &str = "mistral-small-latest";
 const CHAT_COMPLETIONS_URL: &str = "https://api.mistral.ai/v1/chat/completions";
 
+/// Garde-fou : la clé API ne transite que sur TLS (HTTPS), jamais en clair sur le réseau.
+fn ensure_https(url: &str) -> Result<(), String> {
+    if url.starts_with("https://") {
+        Ok(())
+    } else {
+        Err("refus d'appeler l'API Mistral hors HTTPS".to_string())
+    }
+}
+
+/// Clé fournie par l'UI (champ mot de passe) prioritaire sur la variable d'environnement.
+/// La clé n'est jamais écrite sur disque ni journalisée.
+pub fn resolve_api_key(provided: Option<&str>) -> Result<String, String> {
+    if let Some(k) = provided.map(str::trim).filter(|k| !k.is_empty()) {
+        return Ok(k.to_string());
+    }
+    std::env::var("MISTRAL_API_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .ok_or_else(|| {
+            "aucune clé API fournie (champ de l'app ou variable MISTRAL_API_KEY)".to_string()
+        })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub role: String,
@@ -29,6 +52,7 @@ struct Choice {
 }
 
 pub async fn chat(
+    api_key: &str,
     messages: &[ChatMessage],
     model: &str,
     temperature: f32,
@@ -37,12 +61,7 @@ pub async fn chat(
     if messages.is_empty() {
         return Err("la liste de messages ne doit pas être vide".to_string());
     }
-    let api_key = std::env::var("MISTRAL_API_KEY")
-        .ok()
-        .filter(|k| !k.trim().is_empty())
-        .ok_or_else(|| {
-            "variable d'environnement MISTRAL_API_KEY manquante ou vide".to_string()
-        })?;
+    ensure_https(CHAT_COMPLETIONS_URL)?;
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(90))

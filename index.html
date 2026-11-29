@@ -13,8 +13,10 @@
       </header>
 
       <div id="api-banner" class="banner" hidden>
-        ⚠️ <code>MISTRAL_API_KEY</code> n'est pas définie : exportez-la dans le terminal
-        avant de lancer l'app (voir README), puis redémarrez.
+        ⚠️ Aucune clé API : saisissez-la dans le champ « Clé API Mistral » (ou définissez
+        <code>MISTRAL_API_KEY</code> dans l'environnement). La clé reste en mémoire :
+        elle n'est jamais écrite sur disque et n'est envoyée que sur HTTPS (TLS) vers
+        <code>api.mistral.ai</code>, jamais en clair.
       </div>
       <div id="sr-banner" class="banner" hidden>
         ℹ️ Reconnaissance vocale indisponible dans cette WebView (typique sous
@@ -43,6 +45,10 @@
             <option value="mistral-small-latest"></option>
             <option value="mistral-small-2501"></option>
           </datalist>
+        </label>
+        <label>
+          Clé API Mistral
+          <input id="api-key" type="password" placeholder="sk-…" autocomplete="off" />
         </label>
         <button id="toggle-wake" type="button">Activer le wake word</button>
         <button id="rust-wake" type="button">Wake word local (Rust)</button>

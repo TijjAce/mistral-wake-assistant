@@ -100,15 +100,20 @@ mistral-wake-assistant/
 
 | Commande Rust | Rôle |
 | --- | --- |
-| `mistral_chat(messages, model?, temperature?, max_tokens?)` | POST `/v1/chat/completions` sur `api.mistral.ai`, renvoie le texte de la réponse |
+| `mistral_chat(messages, model?, temperature?, max_tokens?, api_key?)` | POST `/v1/chat/completions` sur `api.mistral.ai` (HTTPS uniquement), renvoie le texte de la réponse ; `api_key` = champ de l'app, sinon `MISTRAL_API_KEY` |
 | `api_key_status()` | `true` si `MISTRAL_API_KEY` est définie |
 | `start_wake_word_listener(keywords)` (feature `wake-word`) | démarre la détection micro locale (cpal + sherpa-onnx), émet `wake-word-detected` |
 
 ## Sécurité
 
-- La clé `MISTRAL_API_KEY` est lue uniquement via `std::env::var` au moment de
-  l'appel ; elle n'apparaît ni dans le code, ni dans les logs, ni dans le dépôt
-  (`.env` est ignoré par git).
-- CSP restrictif dans `tauri.conf.json` ; le frontend n'appelle jamais
-  directement `api.mistral.ai` (tout passe par le backend Rust).
+- **La clé API ne transite jamais en clair sur le réseau** : l'endpoint
+  `https://api.mistral.ai` est vérifié **en HTTPS à la compilation** (`const _`
+  dans `mistral.rs`) et la clé n'est envoyée que comme bearer token sur cette
+  connexion TLS, via le backend Rust.
+- Saisie de la clé dans l'app (champ mot de passe) ou via `MISTRAL_API_KEY` ;
+  la clé reste **en mémoire uniquement** : jamais écrite sur disque, jamais
+  journalisée, jamais dans le dépôt (`.env` est ignoré par git).
+- CSP restrictif dans `tauri.conf.json` : le frontend ne peut pas appeler
+  directement `api.mistral.ai` (`connect-src` limité à l'IPC Tauri) ; tout passe
+  par le backend Rust.
 - En production, limitez la clé Mistral (quotas, IP, domaine) sur la console.

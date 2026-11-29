@@ -19,6 +19,7 @@ const logEl = $("log") as HTMLDivElement;
 const wakeWordInput = $("wake-word") as HTMLInputElement;
 const langSelect = $("lang") as HTMLSelectElement;
 const modelInput = $("model") as HTMLInputElement;
+const apiKeyInput = $("api-key") as HTMLInputElement;
 const toggleWakeBtn = $("toggle-wake") as HTMLButtonElement;
 const rustWakeBtn = $("rust-wake") as HTMLButtonElement;
 const talkBtn = $("talk") as HTMLButtonElement;
@@ -80,6 +81,7 @@ async function ask(question: string): Promise<void> {
       messages: history,
       model: modelInput.value.trim() || null,
       temperature: 0.7,
+      apiKey: apiKeyInput.value.trim() || null,
     });
     bubble.textContent = answer;
     history.push({ role: "assistant", content: answer });
@@ -269,14 +271,22 @@ textForm.addEventListener("submit", (ev) => {
   void ask(q);
 });
 
+let envKeyPresent = false;
+
 async function checkApiKey(): Promise<void> {
   try {
-    const ok = await invoke<boolean>("api_key_status");
-    apiBanner.hidden = ok;
+    envKeyPresent = await invoke<boolean>("api_key_status");
   } catch {
-    apiBanner.hidden = false;
+    envKeyPresent = false;
   }
+  updateApiBanner();
 }
+
+function updateApiBanner(): void {
+  apiBanner.hidden = envKeyPresent || apiKeyInput.value.trim() !== "";
+}
+
+apiKeyInput.addEventListener("input", updateApiBanner);
 
 void checkApiKey();
 setStatus("Prêt", "idle");
