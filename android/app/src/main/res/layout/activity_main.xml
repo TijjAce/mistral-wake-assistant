@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="#17131F">
+
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Prêt"
+        android:textColor="#3ECF8E"
+        android:textSize="13sp"
+        android:padding="4dp" />
+
+    <EditText
+        android:id="@+id/apiKeyInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Clé API Mistral (sk-…) — mémoire seule, HTTPS uniquement"
+        android:inputType="textPassword"
+        android:textColor="#EFECF7"
+        android:textColorHint="#A49CC0"
+        android:background="#2A2440"
+        android:padding="10dp"
+        android:layout_marginTop="6dp"
+        android:autofillHints="password" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+
+        <EditText
+            android:id="@+id/wakeWordInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Wake word"
+            android:text="hey mistral"
+            android:inputType="text"
+            android:textColor="#EFECF7"
+            android:textColorHint="#A49CC0"
+            android:background="#2A2440"
+            android:padding="10dp" />
+
+        <Button
+            android:id="@+id/toggleWakeBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Wake word OFF" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/talkBtn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="🎤 Maintenir pour parler" />
+
+    <TextView
+        android:id="@+id/listeningText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#FFB224"
+        android:textStyle="italic"
+        android:padding="4dp"
+        android:visibility="gone" />
+
+    <ScrollView
+        android:id="@+id/logScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:background="#221C33"
+        android:padding="10dp">
+
+        <TextView
+            android:id="@+id/logText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#EFECF7"
+            android:textSize="15sp"
+            android:lineSpacingMultiplier="1.3" />
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <EditText
+            android:id="@+id/messageInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Posez une question par écrit…"
+            android:inputType="text"
+            android:textColor="#EFECF7"
+            android:textColorHint="#A49CC0"
+            android:background="#2A2440"
+            android:padding="10dp" />
+
+        <Button
+            android:id="@+id/sendBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Envoyer" />
+    </LinearLayout>
+</LinearLayout>
