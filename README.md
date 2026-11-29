@@ -93,7 +93,7 @@ mistral-wake-assistant/
 │       ├── mistral.rs          # client API Mistral (reqwest), clé via env
 │       ├── kws.rs              # feature `wake-word` : détecteur sherpa-onnx
 │       └── wake.rs             # feature `wake-word` : capture micro cpal + événements
-└── scripts/gen-icons.mjs       # régénère les icônes : node scripts/gen-icons.mjs
+└── scripts/gen-icons.mjs       # génère les icônes (npm run icons), exécuté automatiquement avant chaque build
 ```
 
 ## Commandes exposées au frontend

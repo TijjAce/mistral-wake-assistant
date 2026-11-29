@@ -6,6 +6,7 @@
   "description": "Assistant vocal Tauri (Rust + TypeScript) qui interroge l'API Mistral Small",
   "scripts": {
     "dev": "vite",
+    "icons": "node scripts/gen-icons.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
