@@ -20,6 +20,8 @@ const wakeWordInput = $("wake-word") as HTMLInputElement;
 const langSelect = $("lang") as HTMLSelectElement;
 const modelInput = $("model") as HTMLInputElement;
 const apiKeyInput = $("api-key") as HTMLInputElement;
+const sleepWordInput = $("sleep-word") as HTMLInputElement;
+const webSearchCheck = $("web-search") as HTMLInputElement;
 const toggleWakeBtn = $("toggle-wake") as HTMLButtonElement;
 const rustWakeBtn = $("rust-wake") as HTMLButtonElement;
 const talkBtn = $("talk") as HTMLButtonElement;
@@ -39,8 +41,28 @@ let capturing = false;
 function normalize(text: string): string {
   return text
     .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+}
+
+function beep(): void {
+  try {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.15);
+    void ctx.close();
+  } catch {
+    // audio indisponible : on ignore
+  }
 }
 
 function setStatus(text: string, kind: "idle" | "ok" | "warn" | "err"): void {
@@ -82,6 +104,7 @@ async function ask(question: string): Promise<void> {
       model: modelInput.value.trim() || null,
       temperature: 0.7,
       apiKey: apiKeyInput.value.trim() || null,
+      webSearch: webSearchCheck.checked,
     });
     bubble.textContent = answer;
     history.push({ role: "assistant", content: answer });
@@ -113,7 +136,7 @@ function startWakeListener(): void {
     if (!wake) return;
     for (let i = 0; i < ev.results.length; i++) {
       const result = ev.results[i];
-      if (result.isFinal && normalize(result[0]?.transcript ?? "").includes(wake)) {
+      if (normalize(result[0]?.transcript ?? "").includes(wake)) {
         onWakeWordDetected();
         return;
       }
@@ -155,9 +178,21 @@ function stopWakeListener(): void {
 }
 
 function onWakeWordDetected(): void {
+  beep();
   stopWakeListener();
   setStatus("Wake word détecté — posez votre question…", "warn");
   captureQuestion();
+}
+
+let captureTimer: number | undefined;
+
+/// Coupe le texte juste avant le sleep word (ex. « …ça coûte combien merci » → « …ça coûte combien »).
+function cutAtSleepWord(text: string): string {
+  const sleepRaw = sleepWordInput.value.trim();
+  if (!sleepRaw) return text;
+  const escaped = sleepRaw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(escaped, "i").exec(text);
+  return match ? text.slice(0, match.index).trim() : text;
 }
 
 function captureQuestion(): void {
@@ -168,36 +203,58 @@ function captureQuestion(): void {
   }
   if (capturing) return;
   capturing = true;
+  const sleepLabel = sleepWordInput.value.trim() || "merci";
   listeningEl.hidden = false;
-  listeningEl.textContent = "Parlez…";
+  listeningEl.textContent = `Parlez… (dites « ${sleepLabel} » pour terminer)`;
   const rec = new Ctor();
   rec.lang = langSelect.value;
-  rec.continuous = false;
+  rec.continuous = true;
   rec.interimResults = true;
   let finalText = "";
-  let interimText = "";
   rec.onresult = (ev) => {
+    let interim = "";
     for (let i = 0; i < ev.results.length; i++) {
       const result = ev.results[i];
       const transcript = result[0]?.transcript ?? "";
       if (result.isFinal) {
         finalText += transcript;
       } else {
-        interimText = transcript;
+        interim = transcript;
       }
     }
-    listeningEl.textContent = (finalText + interimText).trim() || "Parlez…";
+    const all = (finalText + " " + interim).trim();
+    listeningEl.textContent = all || "Parlez…";
+    const sleep = normalize(sleepWordInput.value);
+    if (sleep && normalize(all).includes(sleep)) {
+      const text = cutAtSleepWord(all);
+      finishCapture();
+      if (text) void ask(text);
+      else setStatus("Prêt", "idle");
+    }
   };
   rec.onend = () => {
-    const text = (finalText + interimText).trim();
+    // fin de parole détectée (silence) : on envoie ce qui a été dit
+    const text = cutAtSleepWord(finalText.trim());
     finishCapture();
     if (text) void ask(text);
   };
   rec.onerror = (ev) => {
-    setStatus(`Erreur micro : ${ev.error}`, "err");
-    finishCapture();
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+      setStatus("Accès au micro refusé", "err");
+      finishCapture();
+    }
+    // les autres erreurs sont suivies de onend qui finalise
   };
   questionRec = rec;
+  captureTimer = window.setTimeout(() => {
+    if (capturing) {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+  }, 20000);
   try {
     rec.start();
   } catch {
@@ -207,6 +264,10 @@ function captureQuestion(): void {
 
 function finishCapture(): void {
   capturing = false;
+  if (captureTimer !== undefined) {
+    window.clearTimeout(captureTimer);
+    captureTimer = undefined;
+  }
   try {
     questionRec?.stop();
   } catch {

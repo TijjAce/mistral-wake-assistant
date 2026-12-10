@@ -50,6 +50,14 @@
           Clé API Mistral
           <input id="api-key" type="password" placeholder="sk-…" autocomplete="off" />
         </label>
+        <label>
+          Mot de fin (sleep word)
+          <input id="sleep-word" type="text" value="merci" />
+        </label>
+        <label class="checkbox">
+          <input id="web-search" type="checkbox" />
+          Recherche web (agent) — prix, actus…
+        </label>
         <button id="toggle-wake" type="button">Activer le wake word</button>
         <button id="rust-wake" type="button">Wake word local (Rust)</button>
         <button id="talk" type="button" class="talk">🎤 Maintenir pour parler</button>

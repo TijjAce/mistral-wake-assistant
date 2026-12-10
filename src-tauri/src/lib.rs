@@ -13,12 +13,21 @@ async fn mistral_chat(
     temperature: Option<f32>,
     max_tokens: Option<u32>,
     api_key: Option<String>,
+    web_search: Option<bool>,
 ) -> Result<String, String> {
     let api_key = mistral::resolve_api_key(api_key.as_deref())?;
     let model = model
         .filter(|m| !m.trim().is_empty())
         .unwrap_or_else(|| mistral::DEFAULT_MODEL.to_string());
-    mistral::chat(&api_key, &messages, &model, temperature.unwrap_or(0.7), max_tokens).await
+    mistral::chat(
+        &api_key,
+        &messages,
+        &model,
+        temperature.unwrap_or(0.7),
+        max_tokens,
+        web_search.unwrap_or(false),
+    )
+    .await
 }
 
 #[tauri::command]

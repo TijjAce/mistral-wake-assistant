@@ -3,6 +3,8 @@ package com.vibe.mistralwakeassistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -11,6 +13,7 @@ import android.speech.tts.TextToSpeech
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,6 +38,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var logScroll: ScrollView
     private lateinit var apiKeyInput: EditText
     private lateinit var wakeWordInput: EditText
+    private lateinit var sleepWordInput: EditText
+    private lateinit var webSearchCheck: CheckBox
     private lateinit var toggleWakeBtn: Button
     private lateinit var talkBtn: Button
     private lateinit var listeningText: TextView
@@ -50,6 +56,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var capturing = false
     private var finalText = ""
     private var interimText = ""
+    private var captureTimeout: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +67,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         logScroll = findViewById(R.id.logScroll)
         apiKeyInput = findViewById(R.id.apiKeyInput)
         wakeWordInput = findViewById(R.id.wakeWordInput)
+        sleepWordInput = findViewById(R.id.sleepWordInput)
+        webSearchCheck = findViewById(R.id.webSearchCheck)
         toggleWakeBtn = findViewById(R.id.toggleWakeBtn)
         talkBtn = findViewById(R.id.talkBtn)
         listeningText = findViewById(R.id.listeningText)
@@ -107,7 +116,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun normalize(text: String): String =
-        text.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        text.lowercase()
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+
+    /// Coupe le texte juste avant le sleep word.
+    private fun cutAtSleepWord(text: String): String {
+        val sleepRaw = sleepWordInput.text.toString().trim()
+        if (sleepRaw.isEmpty()) return text
+        val match = Regex(Regex.escape(sleepRaw), RegexOption.IGNORE_CASE).find(text)
+        return if (match != null) text.substring(0, match.range.first).trim() else text
+    }
+
+    private fun beep() {
+        try {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+                .startTone(ToneGenerator.TONE_SUP_PIP, 120)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun setStatus(text: String, ok: Boolean = true) {
         statusText.text = text
@@ -142,7 +170,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         scope.launch {
             try {
-                val answer = withContext(Dispatchers.IO) { MistralClient.chat(key, history) }
+                val answer = withContext(Dispatchers.IO) { MistralClient.chat(key, history, webSearchCheck.isChecked) }
                 history.put(JSONObject().put("role", "assistant").put("content", answer))
                 appendLog("Mistral", answer)
                 setStatus("Prêt")
@@ -186,12 +214,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     safeStart(recognizer)
                 }
             }
-            override fun onPartialResults(partialResults: Bundle) {}
+            override fun onPartialResults(partialResults: Bundle) {
+                val list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val wake = normalize(wakeWordInput.text.toString())
+                if (wake.isNotEmpty() && list?.any { normalize(it).contains(wake) } == true) {
+                    onWakeWordDetected()
+                }
+            }
             override fun onReadyForSpeech(params: Bundle) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                if (wakeActive) safeStart(recognizer)
+            }
             override fun onEvent(eventType: Int, params: Bundle) {}
         })
         wakeRecognizer = recognizer
@@ -218,46 +254,72 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun onWakeWordDetected() {
+        beep()
         stopWakeListener()
         setStatus("Wake word détecté — posez votre question…")
         captureQuestion()
     }
+
+    private var lastResultAt = 0L
 
     private fun captureQuestion() {
         if (capturing || !SpeechRecognizer.isRecognitionAvailable(this)) return
         capturing = true
         finalText = ""
         interimText = ""
+        lastResultAt = System.currentTimeMillis()
+        val sleepLabel = sleepWordInput.text.toString().trim().ifEmpty { "merci" }
         listeningText.visibility = View.VISIBLE
-        listeningText.text = "Parlez…"
+        listeningText.text = "Parlez… (dites « $sleepLabel » pour terminer)"
         val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 val list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 if (!list.isNullOrEmpty()) {
-                    finalText = list[0]
-                    listeningText.text = finalText
+                    finalText = (finalText + " " + list[0]).trim()
+                    lastResultAt = System.currentTimeMillis()
+                    listeningText.text = (finalText + " " + interimText).trim()
                 }
-                finishCaptureAndAsk()
+                checkSleepWord()
+                if (capturing) safeStart(recognizer)
             }
             override fun onPartialResults(partialResults: Bundle) {
                 val list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 if (!list.isNullOrEmpty()) {
                     interimText = list[0]
-                    listeningText.text = interimText
+                    lastResultAt = System.currentTimeMillis()
+                    listeningText.text = (finalText + " " + interimText).trim()
                 }
+                checkSleepWord()
             }
             override fun onError(error: Int) {
-                finishCaptureAndAsk()
+                if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                    finishCaptureAndAsk()
+                } else if (capturing) {
+                    safeStart(recognizer)
+                }
             }
             override fun onReadyForSpeech(params: Bundle) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray) {}
-            override fun onEndOfSpeech() {}
+            override fun onEndOfSpeech() {
+                if (capturing) safeStart(recognizer)
+            }
             override fun onEvent(eventType: Int, params: Bundle) {}
         })
         questionRecognizer = recognizer
+        // watchdog : fin de question = sleep word OU 3,5 s de silence (max 30 s)
+        captureTimeout = scope.launch {
+            val start = System.currentTimeMillis()
+            while (capturing && System.currentTimeMillis() - start < 30000) {
+                delay(500)
+                if (capturing && System.currentTimeMillis() - lastResultAt > 3500) {
+                    finishCaptureAndAsk()
+                }
+            }
+            if (capturing) finishCaptureAndAsk()
+        }
         try {
             recognizer.startListening(speechIntent())
         } catch (_: Exception) {
@@ -265,9 +327,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun checkSleepWord() {
+        val sleep = normalize(sleepWordInput.text.toString())
+        val all = (finalText + " " + interimText).trim()
+        if (sleep.isNotEmpty() && normalize(all).contains(sleep)) {
+            finalText = cutAtSleepWord(all)
+            interimText = ""
+            finishCaptureAndAsk()
+        }
+    }
+
     private fun finishCaptureAndAsk() {
         if (!capturing) return
-        val text = (if (finalText.isNotEmpty()) finalText else interimText).trim()
+        val text = cutAtSleepWord((if (finalText.isNotEmpty()) finalText else interimText).trim())
         finishCapture()
         if (text.isNotEmpty()) ask(text)
     }
@@ -281,6 +353,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun finishCapture() {
         capturing = false
+        captureTimeout?.cancel()
+        captureTimeout = null
         try {
             questionRecognizer?.destroy()
         } catch (_: Exception) {

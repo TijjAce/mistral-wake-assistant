@@ -55,6 +55,34 @@
             android:text="Wake word OFF" />
     </LinearLayout>
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="6dp">
+
+        <EditText
+            android:id="@+id/sleepWordInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Sleep word (fin de question)"
+            android:text="merci"
+            android:inputType="text"
+            android:textColor="#EFECF7"
+            android:textColorHint="#A49CC0"
+            android:background="#2A2440"
+            android:padding="10dp" />
+
+        <CheckBox
+            android:id="@+id/webSearchCheck"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="Web"
+            android:textColor="#EFECF7" />
+    </LinearLayout>
+
     <Button
         android:id="@+id/talkBtn"
         android:layout_width="match_parent"
