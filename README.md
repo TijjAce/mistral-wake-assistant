@@ -54,6 +54,20 @@ Les artefacts sont dans `src-tauri/target/release/bundle/` (`.deb`, `.AppImage`,
 3. Alternative : maintenez **🎤 « Maintenir pour parler »** ou écrivez dans le
    champ en bas.
 
+## Sleep word et agent web
+
+- **Sleep word** (champ « Mot de fin », défaut « merci ») : pendant la capture de
+  la question, dire le sleep word **coupe la question juste avant** et l'envoie
+  immédiatement. Sans sleep word, la question se termine toute seule après
+  ~3,5 s de silence (watchdog), avec un maximum de 30 s.
+- **Agent web** : case « Recherche web » (desktop) / « Web » (Android) → la
+  requête part vers un **agent Mistral équipé de l'outil `web_search`**
+  (API `/v1/agents` + `/v1/agents/completions`, agent mis en cache en mémoire) :
+  idéal pour « combien coûte … », « prix du … », actualités… Les sources (URL)
+  sont citées dans la réponse, lue à voix haute.
+- **Wake word** : détection en continu, insensible à la casse/aux accents/à la
+  ponctuation, avec **bip sonore** de confirmation avant la capture de question.
+
 ## Wake word : deux mécanismes
 
 - **Par défaut (Windows/macOS)** : la Web Speech API de la WebView fait la
